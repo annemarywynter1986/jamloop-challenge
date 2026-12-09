@@ -1,3 +1,194 @@
+# JamLoop SDET Challenge — Anne Mary Wynter
+
+Playwright + TypeScript end-to-end suite for the JamLoop campaign manager, plus
+exploratory quality findings.
+
+- **Tests:** [`e2e/`](e2e) — 27 tests (5 `@smoke`, 9 `@known-bug`)
+- **Quality findings:** [`QUALITY_FINDINGS.md`](QUALITY_FINDINGS.md) — 5 findings + accessibility / testability notes
+- **CI:** [`.github/workflows/e2e.yml`](.github/workflows/e2e.yml)
+
+The application itself is unchanged; its original README is kept
+[at the bottom](#about-the-application-original-readme).
+
+---
+
+## 1. Setup and running the tests
+
+**Prerequisites:** Node.js 20+ (tested on 22 and 24). pnpm is pinned by the
+project (`9.15.4`); if it isn't installed globally, use `npx pnpm@9.15.4` in place
+of `pnpm` below.
+
+```bash
+pnpm install
+pnpm exec playwright install chromium   # one-time browser download
+
+pnpm test:e2e              # full suite: starts the app automatically, runs everything
+```
+
+Playwright starts the app with `pnpm dev` and stops it afterwards. If you
+already have `pnpm dev` running on port 3000, the tests reuse it. To target a
+different URL, set `BASE_URL=http://host:port`.
+
+| Command | What it runs |
+|---------|--------------|
+| `pnpm test:e2e` | Everything (27 tests + 2 login setup steps), ~35 s locally |
+| `pnpm test:e2e:smoke` | `@smoke`: the 5 must-work journeys, ~10 s |
+| `pnpm test:e2e:regression` | Everything except `@known-bug` |
+| `pnpm test:e2e:known-bugs` | Only the 9 tests that document open defects |
+| `pnpm test:e2e:ui` | Playwright UI mode for debugging |
+| `pnpm test:e2e:report` | Open the last HTML report (traces, screenshots, video on failure) |
+| `pnpm typecheck` | `tsc --noEmit` over app and tests |
+
+> **Why the dev server?** `pnpm build` currently fails on an ESLint error in
+> `src/lib/mock-db.ts`. It's the unused `_userId` parameter that causes BUG-002
+> (see findings). Once that's fixed, switch `webServer.command` in
+> `playwright.config.ts` to `pnpm build && pnpm start` to test the production bundle.
+
+### Known-bug tests
+
+The 9 `@known-bug` tests assert the **correct** behaviour and are marked with
+`test.fail()` through a small `knownBug(id, summary)` helper. So:
+
+- While the bug exists, the test fails as expected and the suite stays **green**.
+  The bug stays visible in the report as an annotation linked to its finding ID.
+- When someone fixes the bug, the test passes, Playwright reports it as
+  **"Expected to fail, but passed"** and the suite turns red. That prompts
+  removing the marker, and the test becomes a permanent regression check.
+
+I checked this works in both directions: temporarily fixing the date swap in
+`mock-db.ts` turned exactly the two BUG-001 tests red, and nothing else. Each
+known-bug test fails on the assertion that names its bug (e.g. *"campaign with
+budget 'abc' was saved"*), not on an unrelated timeout.
+
+### Project layout
+
+```
+e2e/
+├── auth.setup.ts            # logs in both seeded customers once, saves session state
+├── data/
+│   ├── users.ts             # seeded accounts and their campaigns
+│   └── campaign-factory.ts  # buildCampaign(): valid, uniquely named, future-dated
+├── fixtures/test.ts         # extended `test`: page objects, createCampaign(), knownBug()
+├── pages/                   # page objects: login, campaigns list, campaign form
+└── tests/
+    ├── auth.spec.ts
+    ├── campaign-create.spec.ts
+    ├── campaign-edit.spec.ts
+    └── access-control.spec.ts
+```
+
+Conventions:
+- **Locators are user-facing:** roles, labels, accessible names. No CSS-class or
+  generated-ID selectors, and no `data-testid`s were needed. MUI's sectioned
+  date inputs and portal-rendered multi-selects are wrapped once in
+  `CampaignFormPage`, so specs never deal with them.
+- **No fixed waits** (`waitForTimeout`) anywhere. Every wait is a web-first assertion.
+- **Self-contained data:** the app has one in-memory store per server and no
+  reset hook. Each test creates its own uniquely named campaign and never edits
+  seeded rows, so tests run fully parallel. The suite passed 3× repeated (83/83)
+  across 5 workers with no flakes.
+- **Timezone pinned** to UTC in the config, because the dashboard renders dates in
+  UTC (findings, Observation A).
+
+---
+
+## 2. Why these workflows
+
+I ranked workflows by **business impact × likelihood of breaking**, for an
+advertiser-facing DSP:
+
+| Workflow | Why it's high value | Spec |
+|----------|---------------------|------|
+| **Create a campaign** | The product's core job. It's also the widest form (12 fields, 3 custom widgets), so it covers most of the UI's input surface. The smoke test checks every field end-to-end: list row **and** the reloaded edit form. | `campaign-create.spec.ts` |
+| **Edit a campaign** | Advertisers adjust live campaigns constantly. Saving writes data that controls when and where money is spent, so silent corruption here costs real money. This flow is where the two worst data bugs live. | `campaign-edit.spec.ts` |
+| **Tenant isolation** | In a multi-advertiser product, one customer seeing another's budgets and targeting is a trust- and contract-level failure. It gets its own spec so it's never dropped as "just another edit test". | `access-control.spec.ts` |
+| **Sign in / sign out / route guards** | The gate in front of everything else. It's cheap to test and a single regression blocks every user. | `auth.spec.ts` |
+
+Validation tests (required fields, date order, ZIP format) are included because
+they're cheap, catch the most common regressions in form-heavy apps, and
+protect data quality downstream. I didn't automate low-risk static content
+(home page marketing copy, footer).
+
+---
+
+## 3. What I'd add with more time
+
+1. **API/contract layer.** Add a small seed/reset endpoint, or call the Server
+   Actions directly, so preconditions take milliseconds instead of a UI
+   round-trip. UI tests then exercise only the UI, and most validation rules move
+   to fast API-level tests of the Zod schemas.
+2. **Unit tests for the schemas** (`src/types/*.ts`) with Vitest. Table-driven
+   boundary cases for budget, ZIP, dates and enums. These would have caught
+   BUG-004 in milliseconds.
+3. **Timezone matrix.** Run the date-related specs under `America/Los_Angeles`,
+   `UTC` and `Asia/Tokyo` to lock down Observation A once it's fixed.
+4. **Accessibility scans** with `@axe-core/playwright` on each page, plus
+   keyboard-only journeys (create a campaign without a mouse).
+5. **Cross-browser:** Firefox and WebKit projects (MUI pickers behave differently
+   in Safari), plus a mobile viewport for the campaign table.
+6. **Visual regression** of the dashboard table and form layouts (`toHaveScreenshot`).
+7. **Session edge cases:** expired or tampered `SESSION_TOKEN` cookie (it's
+   unsigned JSON today), concurrent edits from two tabs, back button after logout,
+   double-submit while a save is in flight.
+8. **Boundary data:** very long names, Unicode and emoji, budget `0` / huge
+   values, all options selected, and many campaigns (table has no pagination).
+
+---
+
+## 4. Organizing hundreds of tests
+
+- **Structure by feature/domain**, mirroring `src/features/`:
+  `e2e/tests/{auth,campaigns,reporting,billing,…}/`. Each domain owns its page
+  objects and data builders. Shared UI building blocks (MUI select, date field,
+  table) become **component objects** that page objects compose, so a widget
+  change is fixed in one place.
+- **Tags drive selection, not folders:** `@smoke` (critical path, < 2 min),
+  `@regression` (everything stable), `@known-bug`, plus area tags (`@campaigns`)
+  and risk tags (`@security`, `@a11y`). Pipelines choose by tag.
+- **Test pyramid.** Most rules go into unit and API tests. E2E stays for
+  journeys that only make sense through the browser. When a UI test exists only to
+  check a validation message, that's a sign it belongs lower in the pyramid.
+- **Data:** builders/factories with unique IDs. Arrange through the API rather
+  than the UI. One authenticated `storageState` per role, made once in a setup
+  project. No test depends on another test's leftovers.
+- **Scaling runtime:** Playwright **sharding** across CI machines
+  (`--shard=i/n`) with blob reports merged into one HTML report, and
+  `fullyParallel` kept on (made possible by isolated data).
+- **Ownership and hygiene:** CODEOWNERS per domain folder, a flaky-test policy
+  (quarantine tag, a ticket, a fix SLA, never a silent retry), lint rules for
+  tests (`eslint-plugin-playwright`: no `waitForTimeout`, no focused tests), and
+  a dashboard of slowest and flakiest tests.
+
+---
+
+## 5. CI/CD integration
+
+A working GitHub Actions workflow is in
+[`.github/workflows/e2e.yml`](.github/workflows/e2e.yml). It runs on every PR
+and on pushes to `main`: install (pnpm, frozen lockfile) → typecheck → install
+Chromium → **smoke** (fail fast) → **full suite** → upload the HTML report and
+the traces/videos of failures as artifacts. In CI the config turns on 1 retry
+(flagging flakes instead of hiding them), `forbidOnly`, and a JUnit reporter for
+test-result widgets.
+
+How I'd grow that into the delivery pipeline:
+
+| Stage | Runs | Gate |
+|-------|------|------|
+| **PR** | lint + typecheck + unit + `@smoke` E2E (+ affected domains, via tags or changed paths) | Required check to merge, < 10 min |
+| **Merge to main** | full regression, sharded, against a preview deploy | Blocks promotion to staging |
+| **Post-deploy (staging/prod)** | `@smoke` against the live URL (`BASE_URL`) with dedicated test accounts | Triggers rollback / alert |
+| **Nightly** | full suite × browsers × timezones + a11y + visual | Report to the team channel, tickets for new failures |
+
+Plus: test against a **production build** once the lint error is fixed; use
+**preview environments** per PR (e.g. Vercel) so E2E runs against real
+infrastructure; keep secrets for test accounts in the CI secret store; publish
+the merged HTML report so a failure is one click from its trace.
+
+---
+
+## About the application (original README)
+
 ## Getting Started
 
 This is a NextJS proof of concept application developed for the JamLoop UI challenge.
