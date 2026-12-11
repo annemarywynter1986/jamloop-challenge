@@ -110,6 +110,11 @@ Conventions:
   runs once, in Chromium. Firefox surfaced a real automation problem: reading
   text from an element found by a combobox role query intermittently crashed
   the page, so the form object reads values via each field's visible label instead.
+- **Wait for hydration before typing.** Next.js sends each form as HTML first,
+  and React then takes it over. In WebKit on GitHub's slower runners, text typed
+  in that gap was wiped (the Name field came back "required"). The page objects
+  wait until React has attached to the form (`e2e/pages/hydration.ts`) before
+  filling or submitting it.
 - **No fixed waits** (`waitForTimeout`) anywhere. Every wait is a web-first assertion.
 - **Self-contained data:** the app has one in-memory store per server and no
   reset hook. Each test creates its own uniquely named campaign and never edits

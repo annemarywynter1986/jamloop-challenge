@@ -1,4 +1,5 @@
 import { expect, Locator, Page } from "@playwright/test";
+import { waitForHydration } from "./hydration";
 
 export class LoginPage {
   readonly form: Locator;
@@ -20,6 +21,7 @@ export class LoginPage {
   }
 
   async login(username: string, password: string) {
+    await waitForHydration(this.form);
     await this.username.fill(username);
     await this.password.fill(password);
     await this.submit.click();

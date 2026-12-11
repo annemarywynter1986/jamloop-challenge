@@ -1,6 +1,7 @@
 import { expect, Locator, Page } from "@playwright/test";
 import dayjs from "dayjs";
 import { CampaignInput, pickerDate } from "../data/campaign-factory";
+import { waitForHydration } from "./hydration";
 
 type MultiSelect = "Publishers" | "Devices" | "Ages";
 
@@ -66,6 +67,7 @@ export class CampaignFormPage {
   }
 
   async fill(c: Partial<CampaignInput>) {
+    await waitForHydration(this.form);
     if (c.name !== undefined) await this.field("Name").fill(c.name);
     if (c.budget !== undefined) await this.field("Budget").fill(c.budget);
     if (c.startDate) await this.setDate("Start Date", c.startDate);
@@ -81,6 +83,7 @@ export class CampaignFormPage {
   }
 
   async submit() {
+    await waitForHydration(this.form);
     await this.submitButton.click();
   }
 
