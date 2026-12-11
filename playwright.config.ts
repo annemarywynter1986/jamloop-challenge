@@ -15,7 +15,8 @@ export default defineConfig({
   timeout: 45_000,
   expect: { timeout: 10_000 },
   reporter: isCI
-    ? [["list"], ["html", { open: "never" }], ["junit", { outputFile: "test-results/junit.xml" }]]
+    ? // `github` turns each failure into an annotation on the Actions run page.
+      [["list"], ["github"], ["html", { open: "never" }], ["junit", { outputFile: "test-results/junit.xml" }]]
     : [["list"], ["html", { open: "never" }]],
   use: {
     baseURL: BASE_URL,
