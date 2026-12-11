@@ -2,7 +2,8 @@
 
 Exploratory testing of the JamLoop campaign manager, run against `pnpm dev`
 (Next.js 15.1.6) in Chromium on 2026-12-09. Every finding below was reproduced
-in the browser, and each one has an automated test tagged `@known-bug` that
+in the browser, has screenshot evidence in [`docs/evidence/`](docs/evidence)
+(re-capture with `node scripts/capture-evidence.mjs`; PDF copy: [`docs/QUALITY_FINDINGS.pdf`](docs/QUALITY_FINDINGS.pdf)), and has an automated test tagged `@known-bug` that
 asserts the **correct** behaviour (see [README](README.md#known-bug-tests)).
 
 | ID | Finding | Severity | Test |
@@ -34,7 +35,7 @@ Root cause: `MockDb.updateCampaign` (`src/lib/mock-db.ts`) assigns
 
 **Steps to reproduce**
 1. Sign in as `1@test.com` / `Test123`.
-2. Note the dates of **Campaign Two** in the list (e.g. start 2026-12-09, end 2026-12-12).
+2. Note the dates of **Campaign Two** in the list (e.g. start 2026-12-11, end 2026-12-14).
 3. Open **Campaign Two**, change the Budget to `3600`, click **Save Campaign**.
 4. Look at Campaign Two's row in the list.
 5. Open Campaign Two again and click **Save Campaign** without changing anything.
@@ -43,11 +44,22 @@ Root cause: `MockDb.updateCampaign` (`src/lib/mock-db.ts`) assigns
 Dates are unchanged after step 3. Step 5 saves successfully.
 
 **Actual behavior**
-After step 3 the list shows start 2026-12-12 and end 2026-12-09 (swapped).
+After step 3 the list shows start 2026-12-14 and end 2026-12-11 (swapped).
 Step 5 is blocked with "End date must be on or after start date."
 
 **Why High:** it silently corrupts campaign scheduling data on the most common
 edit action. For a CTV ad platform, flight dates decide when budget is spent.
+
+**Evidence**
+
+![Before: Campaign Two with its seeded dates (start before end).](docs/evidence/bug-001-1-before-save.png)
+*Before: Campaign Two with its seeded dates (start before end).*
+
+![After changing only the budget: start and end are swapped.](docs/evidence/bug-001-2-after-save-dates-swapped.png)
+*After changing only the budget: start and end are swapped.*
+
+![Re-saving without changes is blocked by the date validation.](docs/evidence/bug-001-3-resave-blocked.png)
+*Re-saving without changes is blocked by the date validation.*
 
 ---
 
@@ -86,6 +98,14 @@ rename was not applied.
 **Why High:** cross-tenant data exposure between advertisers. Budgets and
 targeting are commercially sensitive.
 
+**Evidence**
+
+![Customer Two's dashboard: only Campaign Three and Campaign Four.](docs/evidence/bug-002-1-customer-two-list.png)
+*Customer Two's dashboard: only Campaign Three and Campaign Four.*
+
+![Same session at /customer/campaigns/1: Customer One's Campaign One, fully loaded.](docs/evidence/bug-002-2-customer-one-campaign-exposed.png)
+*Same session at /customer/campaigns/1: Customer One's Campaign One, fully loaded.*
+
 ---
 
 ## BUG-003 — Changes to target devices are silently discarded on save
@@ -113,6 +133,14 @@ Devices still shows "Web Browser". No error or warning is shown.
 **Why Medium and not High:** the dashboard shows the old value straight away, so
 an attentive user can spot it. Still, the user is given no indication of failure,
 and device targeting drives where the ad is served.
+
+**Evidence**
+
+![CTV added to Campaign One's Devices before saving.](docs/evidence/bug-003-1-ctv-added.png)
+*CTV added to Campaign One's Devices before saving.*
+
+![After the save: Devices still shows only Web Browser. (The dates are also swapped, which is BUG-001.)](docs/evidence/bug-003-2-devices-unchanged.png)
+*After the save: Devices still shows only Web Browser. (The dates are also swapped, which is BUG-001.)*
 
 ---
 
@@ -144,6 +172,17 @@ Three validation rules on the create/edit form don't do what they claim:
 **Note:** validation is shared between client and server (the same Zod schema),
 so the server accepts the bad budget too. Anything downstream that parses budget
 as a number will get garbage.
+
+**Evidence**
+
+![Campaign created with budget "abc" and reopened: the value was stored.](docs/evidence/bug-004-1-budget-abc-saved.png)
+*Campaign created with budget "abc" and reopened: the value was stored.*
+
+![A valid ZIP+4 (07102-1234) is rejected with a bare "Invalid".](docs/evidence/bug-004-2-zip-plus-4-rejected.png)
+*A valid ZIP+4 (07102-1234) is rejected with a bare "Invalid".*
+
+![Same-day start and end are rejected, though the message says "on or after".](docs/evidence/bug-004-3-same-day-rejected.png)
+*Same-day start and end are rejected, though the message says "on or after".*
 
 ---
 
@@ -178,6 +217,14 @@ Two related problems:
 couldn't be created right now. Please try again soon." The user stays on the page
 with no route to sign in.
 
+**Evidence**
+
+![Signed in as 1@test.com with the password TEST123 (real password: Test123).](docs/evidence/bug-005-1-signed-in-with-TEST123.png)
+*Signed in as 1@test.com with the password TEST123 (real password: Test123).*
+
+![Signed out: the create form renders, and submitting it gives a generic error with no route to sign in.](docs/evidence/bug-005-2-anonymous-create-generic-error.png)
+*Signed out: the create form renders, and submitting it gives a generic error with no route to sign in.*
+
 ---
 
 ## Further observations
@@ -186,14 +233,22 @@ with no route to sign in.
 
 The list renders dates with `date.toISOString().slice(0, 10)`, which is the **UTC**
 date, while the date picker works in the browser's local zone. For a user in,
-say, `Asia/Tokyo`, a campaign set to start **Dec 20** shows as **2026-12-19** on
-the dashboard and Dec 20 on the edit form. US users don't see it (local midnight
+say, `Asia/Tokyo`, a campaign set to start **Dec 18** shows as **2026-12-17** on
+the dashboard and Dec 18 on the edit form. US users don't see it (local midnight
 is still the same UTC day), which is why it's easy to miss.
 
 *Repro:* run Chromium with `timezoneId: "Asia/Tokyo"` (or change the OS timezone),
-create a campaign starting Dec 20 and compare the list with the edit form.
+create a campaign starting Dec 18 and compare the list with the edit form.
 *Suite impact:* `playwright.config.ts` pins `timezoneId: "UTC"` so results are
 deterministic. A timezone matrix is on the "more time" list in the README.
+
+**Evidence**
+
+![Browser in Asia/Tokyo: the new campaign starting Dec 18 is listed as 2026-12-17.](docs/evidence/obs-a-1-tokyo-list-date.png)
+*Browser in Asia/Tokyo: the new campaign starting Dec 18 is listed as 2026-12-17.*
+
+![The same campaign's edit form shows the correct start date, 12/18/2026.](docs/evidence/obs-a-2-tokyo-form-date.png)
+*The same campaign's edit form shows the correct start date, 12/18/2026.*
 
 ### B. Accessibility
 
