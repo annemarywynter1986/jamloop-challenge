@@ -4,7 +4,9 @@ Playwright + TypeScript end-to-end suite for the JamLoop campaign manager, plus
 exploratory quality findings.
 
 - **Tests:** [`e2e/`](e2e) — 27 tests (5 `@smoke`, 9 `@known-bug`)
-- **Quality findings:** [`QUALITY_FINDINGS.md`](QUALITY_FINDINGS.md) — 5 findings + accessibility / testability notes
+- **Quality findings:** [`QUALITY_FINDINGS.md`](QUALITY_FINDINGS.md) — 5 findings + accessibility / testability notes,
+  with screenshot evidence in [`docs/evidence/`](docs/evidence) and a PDF copy at
+  [`docs/QUALITY_FINDINGS.pdf`](docs/QUALITY_FINDINGS.pdf)
 - **CI:** [`.github/workflows/e2e.yml`](.github/workflows/e2e.yml)
 
 The application itself is unchanged; its original README is kept
@@ -75,7 +77,14 @@ e2e/
     ├── campaign-create.spec.ts
     ├── campaign-edit.spec.ts
     └── access-control.spec.ts
+scripts/capture-evidence.mjs # re-captures the findings screenshots into docs/evidence/
+docs/
+├── evidence/                # one or more screenshots per finding, key detail outlined in red
+└── QUALITY_FINDINGS.pdf     # findings + screenshots in one printable file
 ```
+
+To refresh the screenshots, start a **fresh** `pnpm dev` (the script edits seeded
+campaigns to reproduce the bugs) and run `node scripts/capture-evidence.mjs`.
 
 Conventions:
 - **Locators are user-facing:** roles, labels, accessible names. No CSS-class or
