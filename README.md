@@ -3,11 +3,13 @@
 Playwright + TypeScript end-to-end suite for the JamLoop campaign manager, plus
 exploratory quality findings.
 
-- **Tests:** [`e2e/`](e2e) — 27 tests (5 `@smoke`, 9 `@known-bug`)
+- **Tests:** [`e2e/`](e2e) — 28 tests (5 `@smoke`, 10 `@known-bug`)
 - **Quality findings:** [`QUALITY_FINDINGS.md`](QUALITY_FINDINGS.md) — 5 findings + accessibility / testability notes,
   with screenshot evidence in [`docs/evidence/`](docs/evidence) and a PDF copy at
   [`docs/QUALITY_FINDINGS.pdf`](docs/QUALITY_FINDINGS.pdf)
-- **CI:** [`.github/workflows/e2e.yml`](.github/workflows/e2e.yml)
+- **CI:** [`.github/workflows/e2e.yml`](.github/workflows/e2e.yml), green on every push to `main`
+- **Decisions I made where the brief was open:** [section 6](#6-decisions-and-assumptions)
+- **What must happen before real customers use the app:** [section 7](#7-before-real-customers-use-this)
 
 The application itself is unchanged; its original README is kept
 [at the bottom](#about-the-application-original-readme).
@@ -33,10 +35,10 @@ different URL, set `BASE_URL=http://host:port`.
 
 | Command | What it runs |
 |---------|--------------|
-| `pnpm test:e2e` | Everything (27 tests + 2 login setup steps), ~35 s locally |
+| `pnpm test:e2e` | Everything (28 tests + 2 login setup steps), ~35 s locally |
 | `pnpm test:e2e:smoke` | `@smoke`: the 5 must-work journeys, ~10 s |
 | `pnpm test:e2e:regression` | Everything except `@known-bug` |
-| `pnpm test:e2e:known-bugs` | Only the 9 tests that document open defects |
+| `pnpm test:e2e:known-bugs` | Only the 10 tests that document open defects |
 | `pnpm test:e2e:ui` | Playwright UI mode for debugging |
 | `pnpm test:e2e:report` | Open the last HTML report (traces, screenshots, video on failure) |
 | `pnpm typecheck` | `tsc --noEmit` over app and tests |
@@ -193,6 +195,93 @@ Plus: test against a **production build** once the lint error is fixed; use
 **preview environments** per PR (e.g. Vercel) so E2E runs against real
 infrastructure; keep secrets for test accounts in the CI secret store; publish
 the merged HTML report so a failure is one click from its trace.
+
+---
+
+## 6. Decisions and assumptions
+
+The brief was deliberately open, so these are the calls I made and why.
+
+**Scope and approach**
+
+| Decision | Why |
+|----------|-----|
+| **Left the application code unchanged.** Bugs are documented and covered by `@known-bug` tests instead of fixed. | The job here is to assess quality, not to rewrite the product. Fixing bugs quietly would also remove the evidence. Each `@known-bug` test asserts the *correct* behaviour and is wrapped in `test.fail()`, so it flips to "unexpectedly passed" the day the fix lands and someone has to remove the marker. |
+| **Prioritised by business risk, not by page.** | Money (budgets, flight dates), data belonging to other customers, and sign-in come first. Marketing copy and the footer weren't automated. See [section 2](#2-why-these-workflows). |
+| **Chromium, desktop viewport only.** | Time-boxed to about 6 hours. One browser done well beats three done shallowly. Firefox, WebKit and mobile are on the [more-time list](#3-what-id-add-with-more-time). |
+| **Tests run against `pnpm dev`, not a production build.** | `pnpm build` fails on a lint error in the app. I didn't change app code to work around it (see the first row). The switch to `build && start` is a one-line config change once it's fixed. |
+| **All test data is created through the UI, with unique names; seeded rows are never edited by the suite.** | The app has no API or reset hook and keeps data in memory. Unique data lets tests run in parallel and in any order. |
+| **Locators use roles and labels, not CSS classes or test IDs.** | It's how users and assistive technology see the page, it survives styling changes, and it didn't require editing the app to add `data-testid`s. |
+| **Browser timezone pinned to UTC.** | The dashboard shows dates in UTC (Observation A). Pinning makes results the same on every machine. The bug itself is documented, not hidden. |
+| **Screenshot evidence is produced by a script** (`scripts/capture-evidence.mjs`), not by hand. | Anyone can regenerate it after a fix to confirm the change, and the screenshots can't drift from the steps in the findings. |
+
+**Expected behaviour where the app didn't say.** The tests encode these
+assumptions. If product disagrees, each one is a single assertion to change:
+
+| Area | What the app does | What I assumed is correct | Reasoning |
+|------|-------------------|--------------------------|-----------|
+| Opening another customer's campaign | Shows it | **404 "not found"**, not 403 | A 403 confirms the campaign exists; a 404 leaks nothing. |
+| End date equal to start date | Rejected | **Allowed** | The app's own error says end must be "on **or after**" start. A one-day flight is a normal ad buy. |
+| ZIP+4 (`07102-1234`) | Rejected; accepts `07102-123` | **Accept 5 or 5+4 digits** | That's the USPS format. The current pattern looks like a typo (`{3}` instead of `{4}`). |
+| Budget | Any text accepted | **Positive number only** | The field is labelled USD and anything downstream will do arithmetic on it. I didn't assume a minimum or maximum, because that's a business rule. |
+| Password | Case-insensitive | **Case-sensitive** | Standard expectation. Case-folding cuts the password space. |
+| Editing Devices | UI allows it; save ignores it | **Change is saved** | If a field shouldn't be editable, the UI must say so. Silently dropping input is the worst option. |
+| Session | Trusted as written by the browser | **Server-issued and verified** | See BUG-006. |
+
+**Severity scale used in the findings:** **High** means data is corrupted or
+exposed, or an account can be taken over, with no workaround. **Medium** means
+behaviour is wrong but visible, or there's a workaround. **Low** means cosmetic or
+rare.
+
+---
+
+## 7. Before real customers use this
+
+The brief asked me to treat this as code going to production. I would **not**
+release the app in its current state. This is what I'd need to see first.
+
+**Release blockers (must fix, and each fix verified by its test turning green):**
+
+1. **BUG-006: forgeable sessions.** Replace the plain-JSON cookie with a signed
+   (or server-stored) session, and check expiry on the server. Until this is
+   fixed, every other access control is moot.
+2. **BUG-002: cross-customer reads.** Check ownership on every read, not just on
+   save. Then add an authorization test for **every** Server Action and route,
+   called as the wrong user, not just the edit page.
+3. **BUG-001: dates swapped on save** and **BUG-003: devices not saved.** Both
+   silently corrupt the data that decides when and where ad budget is spent.
+4. **The production build must pass** (`pnpm build`), and CI must test that
+   build, not the dev server.
+5. **Real data store and real auth.** The in-memory mock DB loses everything on
+   restart and doesn't share data between server instances. Passwords are stored
+   in plain text in source. Both are fine for a demo, not for customers.
+
+**Should fix before launch (or ship with an agreed plan):**
+
+- **BUG-004 validation.** Budget must be numeric, ZIP+4 accepted, same-day rule
+  aligned with its message. Validation is shared with the server, so bad data
+  reaches storage today.
+- **BUG-005:** case-sensitive passwords, and the create page should send
+  signed-out users to sign-in instead of failing after they've filled in the form.
+- **Observation A:** store and display dates in one agreed timezone (the
+  advertiser's account timezone is the usual choice).
+- **Accessibility (Observation B):** fix the link-wrapped buttons, announce the
+  sign-in error, and remove or implement "I forgot my password".
+- **Basics I didn't see:** error monitoring and logging (the code uses
+  `console.error`), rate limiting on sign-in, and a confirmation or success
+  message after save.
+
+**Testing still needed before I'd sign off (not done in this time box):**
+
+- Unit tests for the validation schemas, and API-level authorization tests.
+- Firefox, Safari/WebKit and a mobile viewport.
+- An automated accessibility scan (axe) and a keyboard-only run of the main journeys.
+- Session edge cases: expiry, logout in another tab, back button after logout,
+  double-submit.
+- Volume: the campaign table has no pagination, so check it with hundreds of
+  campaigns.
+- A security review of the real auth implementation once it exists.
+- A post-deploy smoke run against the live environment, with alerting.
 
 ---
 

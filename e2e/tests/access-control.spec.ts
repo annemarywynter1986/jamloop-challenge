@@ -31,6 +31,31 @@ test.describe("Campaign access control", () => {
     await expect(editForm.form).toHaveCount(0);
   });
 
+  test("a hand-made session cookie does not sign anyone in @known-bug", async ({
+    browser,
+    baseURL,
+  }) => {
+    knownBug("BUG-006", "session cookie is unsigned JSON and trusted as-is");
+    // No password involved: the attacker writes the cookie themselves.
+    const forged = {
+      id: "1",
+      roles: ["customer"],
+      firstName: "Forged",
+      lastName: "Session",
+      expires: "2099-01-01T00:00:00.000Z",
+    };
+    const context = await browser.newContext({ storageState: undefined });
+    await context.addCookies([
+      { name: "SESSION_TOKEN", value: encodeURIComponent(JSON.stringify(forged)), url: baseURL! },
+    ]);
+    const list = new CampaignsListPage(await context.newPage());
+    await list.page.goto("/customer/campaigns");
+
+    await expect(list.page).toHaveURL(/\/login$/, { timeout: 5_000 });
+    await expect(list.table).toHaveCount(0);
+    await context.close();
+  });
+
   test("another customer's campaign is not modified by a save from the wrong account", async ({
     browser,
     editForm,

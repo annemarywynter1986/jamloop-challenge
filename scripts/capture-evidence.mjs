@@ -192,6 +192,20 @@ const errors = (form) => form.locator(".MuiFormHelperText-root.Mui-error");
   await anon.context().close();
 }
 
+// BUG-006: a hand-written, unsigned session cookie signs in as customer one.
+{
+  const page = await newPage();
+  const forged = { id: "1", roles: ["customer"], firstName: "Forged", lastName: "Session", expires: "2099-01-01T00:00:00.000Z" };
+  await page.context().addCookies([
+    { name: "SESSION_TOKEN", value: encodeURIComponent(JSON.stringify(forged)), url: BASE_URL },
+  ]);
+  await page.goto("/customer/campaigns");
+  await table(page).waitFor();
+  await mark(table(page));
+  await shot(page, "bug-006-1-forged-cookie-dashboard");
+  await page.context().close();
+}
+
 // Observation A: list date is the UTC day, one day behind for Asia/Tokyo.
 {
   const page = await newPage("Asia/Tokyo");

@@ -13,9 +13,10 @@ asserts the **correct** behaviour (see [README](README.md#known-bug-tests)).
 | BUG-003 | Changes to target devices are silently discarded on save | Medium | `campaign-edit.spec.ts` |
 | BUG-004 | Campaign form validation gaps: budget, ZIP+4, same-day dates | Medium | `campaign-create.spec.ts` |
 | BUG-005 | Authentication gaps: case-insensitive password, unprotected create page | Medium | `auth.spec.ts` |
+| BUG-006 | Anyone can sign in as any customer by writing their own session cookie | **High** | `access-control.spec.ts` |
 
-Further observations (timezone, accessibility, testability) follow the five
-findings.
+Further observations (timezone, accessibility, testability) follow the six
+findings. BUG-006 was found during a second review on 2026-12-11.
 
 ---
 
@@ -224,6 +225,54 @@ with no route to sign in.
 
 ![Signed out: the create form renders, and submitting it gives a generic error with no route to sign in.](docs/evidence/bug-005-2-anonymous-create-generic-error.png)
 *Signed out: the create form renders, and submitting it gives a generic error with no route to sign in.*
+
+---
+
+## BUG-006 — Anyone can sign in as any customer by writing their own session cookie
+
+**Severity:** High (the most serious finding: full account takeover, no password needed)
+
+**Description**
+After sign-in the app stores the session as plain JSON in the `SESSION_TOKEN`
+cookie, for example `{"id":"1","roles":["customer"],...,"expires":"..."}`. The
+token is not signed or encrypted, and the server never checks it against
+anything it issued: `getSession()` (`src/utils/auth.ts`) just runs
+`JSON.parse` on the cookie and trusts the `id` inside. User IDs are sequential
+(`"1"`, `"2"`), so anyone can write a cookie for any customer and act as them:
+read, create and edit their campaigns. The `expires` value is also never
+checked on the server, so a token can claim to be valid until 2099.
+
+`httpOnly` and `secure` on the cookie don't help, because the attacker sets the
+cookie in their own browser. The code comment in `mock-auth-service.ts`
+acknowledges a real app would use a signed JWT. This finding records what
+happens until that is done.
+
+**Steps to reproduce**
+1. Open a fresh browser profile. Do not sign in.
+2. In DevTools → Application → Cookies → `http://localhost:3000`, add a cookie
+   named `SESSION_TOKEN` with the value
+   `{"id":"1","roles":["customer"],"firstName":"X","lastName":"Y","expires":"2099-01-01T00:00:00.000Z"}`.
+3. Go to `http://localhost:3000/customer/campaigns`.
+
+(Command-line equivalent: `curl -b 'SESSION_TOKEN=<url-encoded JSON above>' http://localhost:3000/customer/campaigns`
+returns Customer One's campaign list.)
+
+**Expected behavior**
+The server rejects a token it did not issue (bad signature or unknown session)
+and redirects to `/login`.
+
+**Actual behavior**
+The dashboard opens as Customer One, showing Campaign One, Two and Five, with
+full edit access. No password was entered.
+
+**Why High:** any visitor can take over any advertiser account and change
+budgets, dates and targeting. It also makes the owner check on save (which
+BUG-002 relies on) worthless, because the attacker simply *is* the owner.
+
+**Evidence**
+
+![No sign-in, hand-written cookie with id 1: Customer One's dashboard opens.](docs/evidence/bug-006-1-forged-cookie-dashboard.png)
+*No sign-in, hand-written cookie with id 1: Customer One's dashboard opens.*
 
 ---
 
