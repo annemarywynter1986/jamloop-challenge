@@ -9,7 +9,7 @@ exploratory quality findings.
 - **Quality findings:** [`QUALITY_FINDINGS.md`](QUALITY_FINDINGS.md) — 6 findings + accessibility / testability notes,
   with screenshot evidence in [`docs/evidence/`](docs/evidence) and a PDF copy at
   [`docs/QUALITY_FINDINGS.pdf`](docs/QUALITY_FINDINGS.pdf)
-- **CI:** [`.github/workflows/e2e.yml`](.github/workflows/e2e.yml), green on every push to `main`; mutation test on demand and weekly ([`mutation.yml`](.github/workflows/mutation.yml))
+- **CI:** [`.github/workflows/e2e.yml`](.github/workflows/e2e.yml), runs on every push and PR (all three browsers, ~6 min on GitHub's runners); mutation test on demand and weekly ([`mutation.yml`](.github/workflows/mutation.yml))
 - **Decisions I made where the brief was open:** [section 6](#6-decisions-and-assumptions)
 - **What must happen before real customers use the app:** [section 7](#7-before-real-customers-use-this)
 
@@ -199,11 +199,18 @@ protect data quality downstream. I didn't automate low-risk static content
 A working GitHub Actions workflow is in
 [`.github/workflows/e2e.yml`](.github/workflows/e2e.yml). It runs on every PR
 and on pushes to `main`: install (pnpm, frozen lockfile) → typecheck → install
-Chromium, Firefox and WebKit → **smoke** in Chromium (fail fast) → **full suite**
+Chromium, Firefox and WebKit (retried up to 3 times, since a download hiccup
+shouldn't fail a run) → **smoke** in Chromium (fail fast) → **full suite**
 in all three browsers, including the axe scans → upload the HTML report and
 the traces/videos of failures as artifacts. In CI the config turns on 1 retry
-(flagging flakes instead of hiding them), `forbidOnly`, and a JUnit reporter for
-test-result widgets.
+(flagging flakes instead of hiding them), `forbidOnly`, a JUnit reporter for
+test-result widgets, and the `github` reporter, which shows each failing test
+with its error message directly on the Actions run page.
+
+Moving from one browser to three in CI surfaced two problems that never showed
+on a fast laptop: the session-state folder didn't exist on a clean runner, and
+WebKit on the slower runners lost typed text before React had hydrated the form.
+Both are fixed at the cause (see Conventions), not hidden behind retries or waits.
 
 A second workflow, [`mutation.yml`](.github/workflows/mutation.yml), runs the
 mutation test on demand and every Monday. It's too slow for every push (a dev
