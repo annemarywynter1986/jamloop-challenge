@@ -31,8 +31,15 @@ jobs:
       - name: Type-check tests
         run: pnpm typecheck
 
+      # Downloads three browsers plus OS packages; retried because a transient
+      # network or apt-mirror error here shouldn't fail the whole run.
       - name: Install Playwright browsers
-        run: pnpm exec playwright install --with-deps chromium firefox webkit
+        run: |
+          for attempt in 1 2 3; do
+            pnpm exec playwright install --with-deps chromium firefox webkit && exit 0
+            echo "Browser install failed (attempt $attempt), retrying in 20s"; sleep 20
+          done
+          exit 1
 
       # Smoke first, in Chromium only: fail fast on a broken core flow.
       - name: Smoke
