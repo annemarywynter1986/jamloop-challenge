@@ -1,4 +1,5 @@
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import { test as setup, expect } from "@playwright/test";
 import { LoginPage } from "./pages/login-page";
 import { USERS } from "./data/users";
@@ -15,6 +16,7 @@ for (const user of Object.values(USERS)) {
     // relaxed to plain HTTP for the local and CI server. Production is HTTPS.
     const state = await page.context().storageState();
     for (const cookie of state.cookies) cookie.secure = false;
+    await mkdir(dirname(user.storageState), { recursive: true });
     await writeFile(user.storageState, JSON.stringify(state, null, 2));
   });
 }
