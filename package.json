@@ -8,11 +8,14 @@
     "start": "next start",
     "lint": "next lint",
     "test:e2e": "playwright test",
-    "test:e2e:smoke": "playwright test --grep @smoke",
+    "test:e2e:smoke": "playwright test --grep @smoke --project=chromium",
+    "test:e2e:chromium": "playwright test --project=chromium",
+    "test:e2e:a11y": "playwright test --grep @a11y --project=chromium",
     "test:e2e:regression": "playwright test --grep-invert @known-bug",
     "test:e2e:known-bugs": "playwright test --grep @known-bug",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:report": "playwright show-report",
+    "test:mutation": "node scripts/mutation-test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -36,6 +39,7 @@
     "zod": "3.24.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@eslint/eslintrc": "3.2.0",
     "@playwright/test": "1.65.2",
     "@types/node": "20.17.16",

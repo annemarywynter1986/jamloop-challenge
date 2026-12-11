@@ -89,12 +89,20 @@ export class CampaignFormPage {
     return this.form.locator(".MuiFormHelperText-root.Mui-error");
   }
 
+  /**
+   * The MUI field wrapper found by its visible label. Read-back goes through
+   * this instead of the combobox role: Firefox intermittently crashes the page
+   * when text is read from an element resolved by a combobox role query.
+   */
+  private fieldBox(label: MultiSelect | "Gender") {
+    return this.form
+      .locator(".MuiFormControl-root")
+      .filter({ has: this.page.locator("label", { hasText: new RegExp(`^${label}$`) }) });
+  }
+
   /** Selected values, sorted: chip order follows click order, not meaning. */
   async chips(label: MultiSelect): Promise<string[]> {
-    const labels = await this.form
-      .getByRole("combobox", { name: label })
-      .locator(".MuiChip-label")
-      .allInnerTexts();
+    const labels = await this.fieldBox(label).locator(".MuiChip-label").allTextContents();
     return sorted(labels);
   }
 
@@ -112,7 +120,7 @@ export class CampaignFormPage {
     }
     expect(await this.chips("Publishers")).toEqual(sorted(c.publishers));
     expect(await this.chips("Devices")).toEqual(sorted(c.devices));
-    await expect(this.form.getByRole("combobox", { name: "Gender" })).toHaveText(c.gender);
+    await expect(this.fieldBox("Gender").locator('[role="combobox"]')).toHaveText(c.gender);
     expect(await this.chips("Ages")).toEqual(sorted(c.ages));
     await expect(this.field("Country")).toHaveValue(c.country);
     await expect(this.field("State")).toHaveValue(c.state);

@@ -305,6 +305,9 @@ deterministic. A timezone matrix is on the "more time" list in the README.
   *Campaigns*, *Create a campaign* and *Create Campaign*. This is invalid HTML
   (interactive content inside `<a>`). Each control takes **two Tab presses**
   (link, then button), and screen readers announce it twice.
+  **axe reports zero WCAG A/AA violations on every page** (`accessibility.spec.ts`),
+  so this only shows up with a keyboard. A `@known-bug` test walks the login page
+  with Tab and fails on `a:Sign In → button:Sign In`.
 - **Login error isn't announced.** "Username or password is incorrect." has no
   `role="alert"` / `aria-live` and isn't linked to a field via
   `aria-describedby`, so screen-reader users get no feedback after a failed

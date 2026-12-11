@@ -33,6 +33,24 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], timezoneId: "UTC" },
       dependencies: ["setup"],
     },
+    {
+      name: "firefox",
+      use: { ...devices["Desktop Firefox"], timezoneId: "UTC" },
+      // axe results don't depend on the browser engine; one run is enough.
+      testIgnore: /accessibility\.spec\.ts/,
+      dependencies: ["setup"],
+    },
+    {
+      // Safari's engine. MUI date pickers and hydration timing differ most here.
+      name: "webkit",
+      use: { ...devices["Desktop Safari"], timezoneId: "UTC" },
+      // These specs sign in through the UI. WebKit drops the app's Secure
+      // session cookie over plain http://localhost, so a UI sign-in can't
+      // complete here. Other specs reuse the saved session (see auth.setup.ts).
+      // Accessibility runs once, in Chromium (Safari doesn't Tab to links by default).
+      testIgnore: /(auth|accessibility)\.spec\.ts/,
+      dependencies: ["setup"],
+    },
   ],
   webServer: {
     // `next build` currently fails on a lint error in src/lib/mock-db.ts

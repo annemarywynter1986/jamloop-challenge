@@ -13,7 +13,7 @@ concurrency:
 jobs:
   playwright:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -31,14 +31,15 @@ jobs:
       - name: Type-check tests
         run: pnpm typecheck
 
-      - name: Install Playwright browser
-        run: pnpm exec playwright install --with-deps chromium
+      - name: Install Playwright browsers
+        run: pnpm exec playwright install --with-deps chromium firefox webkit
 
-      # Smoke first: fail fast on a broken core flow before the full run.
+      # Smoke first, in Chromium only: fail fast on a broken core flow.
       - name: Smoke
         run: pnpm test:e2e:smoke
 
-      - name: Full suite (incl. known-bug guards)
+      # Chromium, Firefox and WebKit; accessibility (axe) runs in Chromium.
+      - name: Full suite (all browsers, incl. a11y and known-bug guards)
         run: pnpm test:e2e
 
       - name: Upload HTML report
